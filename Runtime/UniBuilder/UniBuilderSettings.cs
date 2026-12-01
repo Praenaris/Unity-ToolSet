@@ -22,6 +22,7 @@ namespace Praenaris.UniBuilder
 		public bool StopPipelineOnFailure = true;
 		public bool ConfirmDoNotsRemoval = true;
 		public int RecentBuildDays = 30;
+		public float PipelineWaitSeconds = 2f;
 	}
 }
 

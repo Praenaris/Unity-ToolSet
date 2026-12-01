@@ -16,7 +16,7 @@ using UnityEngine;
 namespace Praenaris.UniBuilder
 {
 	/// <summary>Lists the project's build profiles, each one marked in or out of the pipeline, with its output path and the profile's main settings.</summary>
-	public class UniBuilderPipelineWindow : EditorWindow
+	public class UniBuilderPipelineWindow : EditorWindow, IHasCustomMenu
 	{
 		private const string WindowTitle = "UniBuilder Pipeline";
 		private const string SettingsPath = "Project/Praenaris/UniBuilder";
@@ -139,6 +139,17 @@ namespace Praenaris.UniBuilder
 
 			[MenuItem("Window/Praenaris/" + WindowTitle)]
 			public static void Open() => GetWindow<UniBuilderPipelineWindow>(WindowTitle);
+
+			public void AddItemsToMenu(GenericMenu menu)	// The window's tab menu
+			{
+				RefreshProfiles();
+				int staleCount = CountStaleEntries();
+				GUIContent removeStaleLabel = new($"Remove stale profile entries ({staleCount})");
+				if (staleCount > 0)
+					menu.AddItem(removeStaleLabel, false, RemoveStaleEntries);
+				else
+					menu.AddDisabledItem(removeStaleLabel);
+			}
 
 		#endregion
 
@@ -439,8 +450,7 @@ namespace Praenaris.UniBuilder
 				List<string> doNots = new();
 				for (int entryIndex = 0; entryIndex < entries.arraySize; entryIndex++) {
 					SerializedProperty entry = entries.GetArrayElementAtIndex(entryIndex);
-					string guid = entry.FindPropertyRelative(nameof(UniBuildProfileEntry.ProfileGuid)).stringValue;
-					if (!_profiles.Any(profile => (profile.Guid == guid))) continue;	// Its profile is gone
+					if (IsStaleEntry(entry)) continue;
 
 					string folder = Path.GetFullPath(Path.Combine(ProjectFolder, entry.FindPropertyRelative(nameof(UniBuildProfileEntry.OutputPath)).stringValue));
 					if (Directory.Exists(folder))
@@ -464,6 +474,40 @@ namespace Praenaris.UniBuilder
 						Log.Exception(exception, $"Couldn't remove {doNot}");
 					}
 				}
+			}
+
+			private void RemoveStaleEntries()
+			{
+				this.SerializedSettings.Update();
+				SerializedProperty entries = this.SerializedSettings.FindProperty(nameof(UniBuilderSettings.BuildProfiles));
+				int removedCount = 0;
+				for (int entryIndex = (entries.arraySize - 1); entryIndex >= 0; entryIndex--) {
+					if (IsStaleEntry(entries.GetArrayElementAtIndex(entryIndex))) {
+						entries.DeleteArrayElementAtIndex(entryIndex);
+						removedCount++;
+					}
+				}
+				this.SerializedSettings.ApplyModifiedProperties();	// Undoable
+				Log.Info($"Removed {removedCount} stale profile entries");
+			}
+
+			private int CountStaleEntries()
+			{
+				if (this.SerializedSettings == null) return 0;
+
+				this.SerializedSettings.Update();
+				SerializedProperty entries = this.SerializedSettings.FindProperty(nameof(UniBuilderSettings.BuildProfiles));
+				int staleCount = 0;
+				for (int entryIndex = 0; entryIndex < entries.arraySize; entryIndex++)
+					if (IsStaleEntry(entries.GetArrayElementAtIndex(entryIndex)))
+						staleCount++;
+				return staleCount;
+			}
+
+			private bool IsStaleEntry(SerializedProperty entry)	// Its profile is gone
+			{
+				string guid = entry.FindPropertyRelative(nameof(UniBuildProfileEntry.ProfileGuid)).stringValue;
+				return !_profiles.Any(profile => (profile.Guid == guid));
 			}
 
 			/// <summary>Returns whether it was built.</summary>

@@ -35,6 +35,8 @@ namespace Praenaris.UniBuilder
 		private const string BuildTimeFormat = "yyyy-MM-dd 'T' HH:mm:ss 'Z'";
 		private const int MinRecentBuildDays = 1;
 		private const int MaxRecentBuildDays = 365;
+		private const float MinPipelineWaitSeconds = 0f;
+		private const float MaxPipelineWaitSeconds = 10f;
 		private const string LastBuildPrefKey = "Praenaris.UniBuilder.{0}.{1}.";	// Project and profile GUIDs, EditorPrefs are shared by every project
 		private const string ExpandedStateKey = "Praenaris.UniBuilder.{0}.Expanded";	// Profile GUID, kept for the Editor session
 
@@ -52,6 +54,8 @@ namespace Praenaris.UniBuilder
 		private static readonly GUIContent StopOnFailureLabel = new("Stop the pipeline when a build fails");
 		private static readonly GUIContent ConfirmDoNotsRemovalLabel = new("Ask before removing the DoNot folders");
 		private static readonly GUIContent RecentBuildDaysLabel = new("Recent build days");
+		private static readonly GUIContent PipelineWaitSecondsLabel = new("Wait seconds");
+		private static readonly GUIContent CancelLabel = new("Cancel");
 		private static readonly GUIContent BuildAllLabel = new("Build All");
 		private static readonly GUIContent RemoveDoNotsLabel = new("Remove DoNots");
 		private static readonly GUIContent ZipAllBuildsLabel = new("Zip All Builds");
@@ -81,6 +85,12 @@ namespace Praenaris.UniBuilder
 
 			private void OnEnable() => RefreshProfiles();
 			private void OnFocus() => RefreshProfiles();	// The profiles may have been edited in the Build Profiles window
+
+			private void OnInspectorUpdate()
+			{
+				if (UniBuilderPipeline.IsRunning)
+					Repaint();	// Keeps its status current
+			}
 
 			private void OnProjectChange()
 			{
@@ -149,6 +159,12 @@ namespace Praenaris.UniBuilder
 					menu.AddItem(removeStaleLabel, false, RemoveStaleEntries);
 				else
 					menu.AddDisabledItem(removeStaleLabel);
+
+				GUIContent cancelPipelineLabel = new("Cancel the pipeline");
+				if (UniBuilderPipeline.IsRunning)
+					menu.AddItem(cancelPipelineLabel, false, UniBuilderPipeline.Cancel);
+				else
+					menu.AddDisabledItem(cancelPipelineLabel);
 			}
 
 		#endregion
@@ -169,14 +185,25 @@ namespace Praenaris.UniBuilder
 				if (isConfirmingDoNotsRemoval != confirmDoNotsRemoval.boolValue)
 					confirmDoNotsRemoval.boolValue = isConfirmingDoNotsRemoval;
 				EditorGUILayout.IntSlider(this.SerializedSettings.FindProperty(nameof(UniBuilderSettings.RecentBuildDays)), MinRecentBuildDays, MaxRecentBuildDays, RecentBuildDaysLabel);
+				EditorGUILayout.Slider(this.SerializedSettings.FindProperty(nameof(UniBuilderSettings.PipelineWaitSeconds)), MinPipelineWaitSeconds, MaxPipelineWaitSeconds, PipelineWaitSecondsLabel);
 
 				if (GUILayout.Button(OpenBuildProfilesLabel))
 					EditorApplication.ExecuteMenuItem(BuildProfilesMenuPath);
 
+				if (UniBuilderPipeline.IsRunning) {
+					EditorGUILayout.BeginHorizontal();
+					{
+						EditorGUILayout.HelpBox(UniBuilderPipeline.Status, MessageType.Info);
+						if (GUILayout.Button(CancelLabel, GUILayout.ExpandWidth(false), GUILayout.ExpandHeight(true)))
+							UniBuilderPipeline.Cancel();
+					}
+					EditorGUILayout.EndHorizontal();
+				}
+
 				Color previousColor = UnityEngine.GUI.backgroundColor;
 				(Rect buildAllRect, Rect removeDoNotsRect) = GetHeaderButtonRects();
 				UnityEngine.GUI.backgroundColor = BuildAllColor;
-				EditorGUI.BeginDisabledGroup(includedCount == 0);
+				EditorGUI.BeginDisabledGroup((includedCount == 0) || UniBuilderPipeline.IsRunning);
 				{
 					if (UnityEngine.GUI.Button(buildAllRect, BuildAllLabel))
 						EditorApplication.delayCall += BuildAll;	// Outside the GUI pass, building takes a while
@@ -237,10 +264,15 @@ namespace Praenaris.UniBuilder
 
 						Color previousColor = UnityEngine.GUI.backgroundColor;
 						UnityEngine.GUI.backgroundColor = BuildAllColor;
-						if (GUILayout.Button(BuildLabel, EditorStyles.miniButton, GUILayout.ExpandWidth(false))) {
-							string outputPath = entry.FindPropertyRelative(nameof(UniBuildProfileEntry.OutputPath)).stringValue;
-							EditorApplication.delayCall += () => Build(profile, outputPath);	// Outside the GUI pass, building takes a while
+						EditorGUI.BeginDisabledGroup(UniBuilderPipeline.IsRunning);
+						{
+							if (GUILayout.Button(BuildLabel, EditorStyles.miniButton, GUILayout.ExpandWidth(false))) {
+								string outputPath = entry.FindPropertyRelative(nameof(UniBuildProfileEntry.OutputPath)).stringValue;
+								float waitSeconds = this.SerializedSettings.FindProperty(nameof(UniBuilderSettings.PipelineWaitSeconds)).floatValue;
+								UniBuilderPipeline.Start(new[] { (profile.Guid, profile.Profile.name, outputPath) }, true, waitSeconds);	// A pipeline of one, so its profile gets activated first
+							}
 						}
+						EditorGUI.EndDisabledGroup();
 						UnityEngine.GUI.backgroundColor = PushToStoresColor;
 						GUILayout.Button(PushLabel, EditorStyles.miniButton, GUILayout.ExpandWidth(false));	// TODO: Push this build to its store
 						UnityEngine.GUI.backgroundColor = previousColor;
@@ -417,7 +449,9 @@ namespace Praenaris.UniBuilder
 				SerializedProperty entries = this.SerializedSettings.FindProperty(nameof(UniBuilderSettings.BuildProfiles));
 				bool stopOnFailure = this.SerializedSettings.FindProperty(nameof(UniBuilderSettings.StopPipelineOnFailure)).boolValue;
 
-				List<(ProfileInfo Profile, string OutputPath)> pipeline = new();	// Read up front, building rewrites the entries
+				float waitSeconds = this.SerializedSettings.FindProperty(nameof(UniBuilderSettings.PipelineWaitSeconds)).floatValue;
+
+				List<(string Guid, string Name, string OutputPath)> pipeline = new();	// Read up front
 				for (int entryIndex = 0; entryIndex < entries.arraySize; entryIndex++) {
 					SerializedProperty entry = entries.GetArrayElementAtIndex(entryIndex);
 					if (!entry.FindPropertyRelative(nameof(UniBuildProfileEntry.Included)).boolValue) continue;
@@ -425,20 +459,9 @@ namespace Praenaris.UniBuilder
 					string guid = entry.FindPropertyRelative(nameof(UniBuildProfileEntry.ProfileGuid)).stringValue;
 					foreach (ProfileInfo profile in _profiles)
 						if (profile.Guid == guid)
-							pipeline.Add((profile, entry.FindPropertyRelative(nameof(UniBuildProfileEntry.OutputPath)).stringValue));
+							pipeline.Add((profile.Guid, profile.Profile.name, entry.FindPropertyRelative(nameof(UniBuildProfileEntry.OutputPath)).stringValue));
 				}
-
-				Log.Emphasis($"Building the pipeline, {pipeline.Count} profiles ...");
-				int builtCount = 0;
-				foreach ((ProfileInfo profile, string outputPath) in pipeline) {
-					if (Build(profile, outputPath))
-						builtCount++;
-					else if (stopOnFailure) {
-						Log.Error($"Pipeline stopped at {profile.Profile.name}, {builtCount} of {pipeline.Count} profiles built");
-						return;
-					}
-				}
-				Log.Emphasis($"Pipeline finished, {builtCount} of {pipeline.Count} profiles built");
+				UniBuilderPipeline.Start(pipeline, stopOnFailure, waitSeconds);
 			}
 
 			private void RemoveDoNots()
@@ -510,8 +533,8 @@ namespace Praenaris.UniBuilder
 				return !_profiles.Any(profile => (profile.Guid == guid));
 			}
 
-			/// <summary>Returns whether it was built.</summary>
-			private static bool Build(ProfileInfo profile, string outputPath)
+			/// <summary>Returns whether it was built, with the active profile as it is: go through <see cref="UniBuilderPipeline"/> to activate it first.</summary>
+			internal static bool Build(ProfileInfo profile, string outputPath)
 			{
 				if (string.IsNullOrWhiteSpace(outputPath)) {
 					Log.Error($"{profile.Profile.name} has no output path, set one to build it", profile.Profile);
@@ -560,7 +583,7 @@ namespace Praenaris.UniBuilder
 				_profiles = profiles.ToArray();
 			}
 
-			private static void RecordBuild(ProfileInfo profile, bool succeeded)
+			internal static void RecordBuild(ProfileInfo profile, bool succeeded)
 			{
 				string prefKey = GetLastBuildPrefKey(profile);
 				EditorPrefs.SetBool(prefKey + "Succeeded", succeeded);
@@ -640,7 +663,7 @@ namespace Praenaris.UniBuilder
 
 
 		/// <summary>What the window shows of a build profile, read once per refresh.</summary>
-		private readonly struct ProfileInfo
+		internal readonly struct ProfileInfo
 		{
 			public readonly string Guid;
 			public readonly BuildProfile Profile;

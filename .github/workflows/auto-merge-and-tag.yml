@@ -3,11 +3,14 @@ name: Auto Merge & Tag
 on:
   workflow_dispatch:
   push:
+    branches:
+      - develop
 
 jobs:
   tag-version:
     runs-on: ubuntu-latest
     permissions:
+      actions: write
       contents: write
 
     steps:
@@ -46,3 +49,10 @@ jobs:
           git merge --no-ff "${{ github.ref_name }}" -m "Actions: Merge ${{ github.ref_name }} into ${{ github.event.repository.default_branch }}"
           git tag "v${{ steps.packageVersion.outputs.value }}"
           git push origin ${{ github.event.repository.default_branch }} --tags
+
+      - name: Start signing workflow
+        if: steps.tagCheck.outputs.exists == 'false'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run auto-sign.yml --repo "${{ github.repository }}" --ref "v${{ steps.packageVersion.outputs.value }}"  # Tags pushed with the GITHUB_TOKEN don't trigger workflows, dispatching does

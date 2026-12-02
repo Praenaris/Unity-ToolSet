@@ -2,6 +2,7 @@
 
 
 using DragonResonance.Localizer;
+using Praenaris.Extensions;
 using UnityEditor.Toolbars;
 using UnityEditor;
 using UnityEngine;
@@ -41,7 +42,7 @@ namespace Praenaris.Editor.Toolbars
 
 			[MainToolbarElement(DROPDOWN_PATH, defaultDockPosition = MainToolbarDockPosition.Right)]
 			public static MainToolbarElement CreateDropdown() =>	// Called again on every refresh
-				new MainToolbarDropdown(new MainToolbarContent((EditorApplication.isPlaying ? Localizer.CurrentLanguage.ToString() : "Language"), "Localizer.ChangeLanguage, only in Play Mode"), ShowMenu) {
+				new MainToolbarDropdown(new MainToolbarContent((EditorApplication.isPlaying ? Localizer.CurrentLanguage.ToLanguageName() : "Language"), "Localizer.ChangeLanguage, only in Play Mode"), ShowMenu) {
 					enabled = EditorApplication.isPlaying,
 				};
 
@@ -54,7 +55,7 @@ namespace Praenaris.Editor.Toolbars
 			{
 				GenericMenu menu = new();
 				foreach (SystemLanguage language in Localizer.AvailableLanguages)
-					menu.AddItem(new GUIContent(language.ToString()), (language == Localizer.CurrentLanguage), () => ChangeLanguage(language));
+					menu.AddItem(new GUIContent(language.ToLanguageName()), (language == Localizer.CurrentLanguage), () => ChangeLanguage(language));
 				if (menu.GetItemCount() == 0)
 					menu.AddDisabledItem(new GUIContent("No languages"));
 				menu.DropDown(dropdownRect);

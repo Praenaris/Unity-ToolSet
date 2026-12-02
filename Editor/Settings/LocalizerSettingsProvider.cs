@@ -80,6 +80,15 @@ namespace DragonResonance.Editor.Settings
 				#endif
 			}
 
+		#if ENABLE_LOCALIZER
+			protected override bool OnPropertyGUI(SerializedProperty property)
+			{
+				if (property.name == nameof(LocalizerSettings.LanguageFallbacks))
+					EditorGUILayout.HelpBox("The Localizer uses the system language by default. If it isn't available, it tries these fallbacks in order...", MessageType.None);
+				return LocalizerLanguagesSettingsProvider.IsLanguagesProperty(property.name);
+			}
+		#endif
+
 			protected override void OnAfterGUI(string searchContext)
 			{
 				#if ENABLE_LOCALIZER

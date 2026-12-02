@@ -4,6 +4,7 @@
 using DragonResonance.Databases;
 using DragonResonance.Extensions;
 using DragonResonance.Logging;
+using Praenaris.Extensions;
 using Praenaris.Tools;
 using Praenaris;
 using System.Collections.Generic;
@@ -79,10 +80,10 @@ namespace DragonResonance.Localizer
 
 
 			public static void Localize(string template, Action<string> handler) => Localize(template, _currentLanguage, handler);
-			public static void Localize(string template, SystemLanguage language, Action<string> handler) => handler.Invoke(Localize(template, language.ToString()));
+			public static void Localize(string template, SystemLanguage language, Action<string> handler) => handler.Invoke(Localize(template, _settings.GetLanguageHeadingName(language)));
 			public static void Localize(string template, string languageName, Action<string> handler) => handler.Invoke(Localize(template, languageName));
 			public static string Localize(string template) => Localize(template, _currentLanguage);
-			public static string Localize(string template, SystemLanguage language) => Localize(template, language.ToString());
+			public static string Localize(string template, SystemLanguage language) => Localize(template, _settings.GetLanguageHeadingName(language));
 			public static string Localize(string template, string languageName)
 			{
 				foreach (string key in GetKeys(template)) {
@@ -217,12 +218,13 @@ namespace DragonResonance.Localizer
 		#region Properties
 
 			public static SystemLanguage CurrentLanguage => _currentLanguage;
+			public static string CurrentLanguageHeadingName => _settings.GetLanguageHeadingName(_currentLanguage);
 			public static HeaderedSheet<string> DataSheet => _dataSheet;
 
 			public static bool IsDefaultLanguage => (_currentLanguage == _settings.PreferredLanguages.First());
-			public static IEnumerable<string> AvailableLanguageNames => Localizer.AvailableLanguages.Select(language => language.ToString());
+			public static IEnumerable<string> AvailableLanguageNames => Localizer.AvailableLanguages.Select(language => language.ToLanguageName());
 			public static IEnumerable<SystemLanguage> AvailableLanguages => _dataSheet.HeadingRow
-				.Select(cellString => (success: Enum.TryParse<SystemLanguage>(cellString, out var language), language))
+				.Select(heading => (success: _settings.TryGetLanguage(heading, out SystemLanguage language), language))
 				.Where(parsing => parsing.success)
 				.Select(parsing => parsing.language);
 

@@ -2,6 +2,7 @@
 
 
 using DragonResonance.Behaviours;
+using Praenaris.Extensions;
 using Praenaris.Serializables;
 using System.Collections.Generic;
 using System.Linq;
@@ -13,14 +14,53 @@ namespace DragonResonance.Localizer
 	[CreateAssetMenu(menuName = "Praenaris/Settings/Localizer", fileName = "New Localizer Settings")]
 	public class LocalizerSettings : SingletonScriptableObject<LocalizerSettings>
 	{
-		public string KeysHeading = "Key";
 		[Range(1, 60)] public int DownloadTimeout = 15;
 		public SerializableKeyValuePair<string, string>[] BlacklistFilters = { };
-		public SystemLanguage[] LanguageFallbacks = { SystemLanguage.English, SystemLanguage.Spanish, SystemLanguage.ChineseSimplified };
+		public SystemLanguage[] LanguageFallbacks = {
+			SystemLanguage.English,
+			SystemLanguage.French,
+			SystemLanguage.Italian,
+			SystemLanguage.German,
+			SystemLanguage.Spanish,
+			SystemLanguage.Japanese,
+			SystemLanguage.ChineseSimplified,
+		};
 		public LocalizationDataSource[] LocalizationDataSources = { };
 
-		public SystemLanguage SystemLanguage => Application.systemLanguage;
-		public IEnumerable<SystemLanguage> PreferredLanguages => new[] { this.SystemLanguage }.Concat(LanguageFallbacks);
+		public string KeysHeading = "Key";
+		public SerializableKeyValuePair<SystemLanguage, string>[] LanguageHeadings = {
+			new() { Key = SystemLanguage.English, Value = "English" },
+			new() { Key = SystemLanguage.French, Value = "French" },
+			new() { Key = SystemLanguage.Italian, Value = "Italian" },
+			new() { Key = SystemLanguage.German, Value = "German" },
+			new() { Key = SystemLanguage.Spanish, Value = "Spanish" },
+			new() { Key = SystemLanguage.Japanese, Value = "Japanese" },
+			new() { Key = SystemLanguage.ChineseSimplified, Value = "ChineseSimplified" },
+		};
+
+
+		#region Publics
+
+			public string GetLanguageHeadingName(SystemLanguage language) => this.LanguageHeadings.GetValueOrDefault(language, language.ToLanguageName());
+
+			public bool TryGetLanguage(string languageName, out SystemLanguage language)
+			{
+				if (this.LanguageHeadings.TryGetKey(languageName, out language)) return true;
+
+				SystemLanguage manuallyParsedLanguage = languageName.ToSystemLanguageAsLanguageName();
+				language = (!this.LanguageHeadings.ContainsKey(manuallyParsedLanguage) ? manuallyParsedLanguage : SystemLanguage.Unknown);	// To ask for a listed language, the right value should have been used
+				return (language != SystemLanguage.Unknown);
+			}
+
+		#endregion
+
+
+		#region Properties
+
+			public SystemLanguage SystemLanguage => Application.systemLanguage;
+			public IEnumerable<SystemLanguage> PreferredLanguages => new[] { this.SystemLanguage }.Concat(this.LanguageFallbacks);
+
+		#endregion
 	}
 }
 

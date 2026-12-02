@@ -50,7 +50,7 @@ namespace DragonResonance.Localizer
 		#region Properties
 
 			protected virtual string LocalizationTemplate => _localizationTemplate;
-			protected string LocalizationColumn => (_overrideColumn ? _overridingColumn : Localizer.CurrentLanguage.ToString());
+			protected string LocalizationColumn => (_overrideColumn ? _overridingColumn : Localizer.CurrentLanguageHeadingName);
 
 		#endregion
 	}

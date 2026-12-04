@@ -100,15 +100,6 @@ namespace Praenaris.UniBuilder
 				EditorApplication.update += OnEditorUpdate;
 			}
 
-			public static void Cancel()
-			{
-				if (!IsRunning || (_state.Stage >= Stage.Restoring)) return;
-
-				Log.Warning($"Pipeline cancelled, {_state.BuiltCount} of {_state.Profiles.Count} profiles built");
-				Advance(Stage.Restoring, false);
-				Persist();
-			}
-
 		#endregion
 
 

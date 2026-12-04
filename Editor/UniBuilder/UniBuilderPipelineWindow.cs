@@ -55,7 +55,6 @@ namespace Praenaris.UniBuilder
 		private static readonly GUIContent ConfirmDoNotsRemovalLabel = new("Ask before removing the DoNot folders");
 		private static readonly GUIContent RecentBuildDaysLabel = new("Recent build days");
 		private static readonly GUIContent PipelineWaitSecondsLabel = new("Wait seconds");
-		private static readonly GUIContent CancelLabel = new("Cancel");
 		private static readonly GUIContent BuildAllLabel = new("Build All");
 		private static readonly GUIContent RemoveDoNotsLabel = new("Remove DoNots");
 		private static readonly GUIContent ZipAllBuildsLabel = new("Zip All Builds");
@@ -89,7 +88,7 @@ namespace Praenaris.UniBuilder
 			private void OnInspectorUpdate()
 			{
 				if (UniBuilderPipeline.IsRunning)
-					Repaint();	// Keeps its status current
+					Repaint();	// Re-enables the buttons once it ends
 			}
 
 			private void OnProjectChange()
@@ -159,12 +158,6 @@ namespace Praenaris.UniBuilder
 					menu.AddItem(removeStaleLabel, false, RemoveStaleEntries);
 				else
 					menu.AddDisabledItem(removeStaleLabel);
-
-				GUIContent cancelPipelineLabel = new("Cancel the pipeline");
-				if (UniBuilderPipeline.IsRunning)
-					menu.AddItem(cancelPipelineLabel, false, UniBuilderPipeline.Cancel);
-				else
-					menu.AddDisabledItem(cancelPipelineLabel);
 			}
 
 		#endregion
@@ -189,16 +182,6 @@ namespace Praenaris.UniBuilder
 
 				if (GUILayout.Button(OpenBuildProfilesLabel))
 					EditorApplication.ExecuteMenuItem(BuildProfilesMenuPath);
-
-				if (UniBuilderPipeline.IsRunning) {
-					EditorGUILayout.BeginHorizontal();
-					{
-						EditorGUILayout.HelpBox(UniBuilderPipeline.Status, MessageType.Info);
-						if (GUILayout.Button(CancelLabel, GUILayout.ExpandWidth(false), GUILayout.ExpandHeight(true)))
-							UniBuilderPipeline.Cancel();
-					}
-					EditorGUILayout.EndHorizontal();
-				}
 
 				Color previousColor = UnityEngine.GUI.backgroundColor;
 				(Rect buildAllRect, Rect removeDoNotsRect) = GetHeaderButtonRects();

@@ -2,6 +2,7 @@
     "name": "Praenaris.ToolSet",
     "rootNamespace": "Praenaris",
     "references": [
+        "FMODUnity",
         "Praenaris.DevKit",
         "Tabernero.SimpleJSON",
         "UniTask",

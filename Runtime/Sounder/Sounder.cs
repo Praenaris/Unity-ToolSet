@@ -3,6 +3,7 @@
 
 using Cysharp.Threading.Tasks;
 using DragonResonance.Extensions;
+using DragonResonance.Logging;
 using UnityEngine.Scripting;
 using UnityEngine;
 
@@ -23,12 +24,12 @@ namespace DragonResonance.Sounder
 
 			private static async void OnStartup()
 			{
-				Logging.Log.Info("Starting up...");
+				Log.Info("Starting up...");
 
 				_settings = await SounderSettings.GetInstanceAsync();
 				_starting.TrySetResult();
 
-				Logging.Log.Info("Started!");
+				Log.Info("Started!");
 			}
 
 		#endregion
